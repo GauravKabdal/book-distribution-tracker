@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  MEMBER
+  HEAD
+}
+
+enum Language {
+  EN
+  HI
+}
+
+enum DistributionStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model Center {
+  id            Int            @id @default(autoincrement())
+  name          String
+  users         User[]
+  distributions Distribution[]
+}
+
+model User {
+  id                    Int            @id @default(autoincrement())
+  name                  String
+  phone                 String         @unique
+  passwordHash          String
+  role                  Role           @default(MEMBER)
+  preferredLanguage     Language       @default(EN)
+  pledgedBooks          Int            @default(0)
+  centerId              Int
+  center                Center         @relation(fields: [centerId], references: [id])
+  distributions         Distribution[] @relation("DistributionOwner")
+  createdDistributions  Distribution[] @relation("DistributionCreator")
+  approvedDistributions Distribution[] @relation("DistributionApprover")
+  notifications         Notification[]
+  createdAt             DateTime       @default(now())
+
+  @@index([centerId])
+}
+
+model Book {
+  id      Int                @id @default(autoincrement())
+  titleEn String
+  titleHi String
+  active  Boolean            @default(true)
+  items   DistributionItem[]
+}
+
+model Distribution {
+  id              Int                @id @default(autoincrement())
+  userId          Int
+  centerId        Int
+  date            DateTime           @db.Date
+  status          DistributionStatus @default(SUBMITTED)
+  amountSubmitted Int                @default(0) // whole rupees
+  note            String?
+  createdById     Int
+  approvedById    Int?
+  approvedAt      DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user       User               @relation("DistributionOwner", fields: [userId], references: [id])
+  center     Center             @relation(fields: [centerId], references: [id])
+  createdBy  User               @relation("DistributionCreator", fields: [createdById], references: [id])
+  approvedBy User?              @relation("DistributionApprover", fields: [approvedById], references: [id])
+  items      DistributionItem[]
+
+  @@index([userId, status])
+  @@index([centerId, status])
+}
+
+model DistributionItem {
+  id             Int          @id @default(autoincrement())
+  distributionId Int
+  bookId         Int
+  quantity       Int
+  distribution   Distribution @relation(fields: [distributionId], references: [id], onDelete: Cascade)
+  book           Book         @relation(fields: [bookId], references: [id])
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  type      String
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  entity    String
+  entityId  Int
+  action    String
+  actorId   Int
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+}
